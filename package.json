@@ -1,6 +1,6 @@
 
 {
-  "name": "gd-boomlings-proxy",
+  "name": "gd-multi-domain-proxy",
   "version": "1.0.0",
   "private": true,
   "type": "module",
