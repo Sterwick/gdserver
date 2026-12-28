@@ -2,14 +2,44 @@
 import http from "node:http";
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = "www.boomlings.com";
-const PREFIX = "/database/";
+
 const TIMEOUT_MS = 20000;
 const MAX_BODY_SIZE = 2 * 1024 * 1024;
+const MAX_RESPONSE_SIZE = 20 * 1024 * 1024;
+
+const ALLOWED_HOSTS = [
+  "boomlings.com",
+  "ngfiles.com",
+  "newgrounds.com",
+  "content.b-cdn.net"
+];
+
+function isAllowedHost(hostname) {
+  hostname = hostname.toLowerCase();
+
+  return ALLOWED_HOSTS.some(domain =>
+    hostname === domain ||
+    hostname.endsWith("." + domain)
+  );
+}
+
+function sendJSON(res, status, data) {
+  if (res.headersSent) return;
+
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store"
+  });
+
+  res.end(JSON.stringify(data));
+}
 
 const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, OPTIONS"
+  );
   res.setHeader(
     "Access-Control-Allow-Headers",
     "Content-Type, Authorization"
@@ -22,121 +52,144 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.url === "/") {
-    res.writeHead(200, {
-      "Content-Type": "application/json"
-    });
-
-    return res.end(JSON.stringify({
+    return sendJSON(res, 200, {
       status: "online",
-      server: "GD Boomlings Proxy"
-    }));
+      server: "GD Multi-Domain Proxy",
+      allowedDomains: ALLOWED_HOSTS
+    });
   }
 
   if (req.method !== "GET" && req.method !== "POST") {
-    res.writeHead(405);
-    return res.end("Method not allowed");
-  }
-
-  if (!req.url.startsWith("/proxy?url=")) {
-    res.writeHead(404);
-    return res.end("Not found");
+    return sendJSON(res, 405, {
+      error: "Method not allowed"
+    });
   }
 
   let target;
 
   try {
-    const incoming = new URL(req.url, `http://${req.headers.host}`);
-    target = new URL(incoming.searchParams.get("url"));
+    const incoming = new URL(
+      req.url,
+      `http://${req.headers.host || "localhost"}`
+    );
+
+    if (incoming.pathname !== "/proxy") {
+      return sendJSON(res, 404, {
+        error: "Not found"
+      });
+    }
+
+    const destination = incoming.searchParams.get("url");
+
+    if (!destination) {
+      return sendJSON(res, 400, {
+        error: "Missing url parameter"
+      });
+    }
+
+    target = new URL(destination);
 
     if (
       target.protocol !== "https:" ||
-      target.hostname !== HOST ||
+      !isAllowedHost(target.hostname) ||
       target.port ||
-      !target.pathname.startsWith(PREFIX) ||
       target.username ||
       target.password
     ) {
-      throw new Error("Destination not allowed");
+      return sendJSON(res, 403, {
+        error: "Destination not allowed"
+      });
     }
   } catch {
-    res.writeHead(400);
-    return res.end("Invalid or disallowed URL");
+    return sendJSON(res, 400, {
+      error: "Invalid URL"
+    });
   }
 
+  const chunks = [];
+  let bodySize = 0;
+
   try {
-    const chunks = [];
-    let size = 0;
-
     for await (const chunk of req) {
-      size += chunk.length;
+      bodySize += chunk.length;
 
-      if (size > MAX_BODY_SIZE) {
-        res.writeHead(413);
-        return res.end("Request body too large");
+      if (bodySize > MAX_BODY_SIZE) {
+        return sendJSON(res, 413, {
+          error: "Request body too large"
+        });
       }
 
       chunks.push(chunk);
     }
+  } catch {
+    return sendJSON(res, 400, {
+      error: "Could not read request body"
+    });
+  }
 
-    const body = Buffer.concat(chunks);
+  const body = Buffer.concat(chunks);
 
-    const headers = {
-      "User-Agent": "GeometryDash/2.2091",
-      "Accept": req.headers.accept || "*/*"
-    };
+  const headers = {
+    "User-Agent": req.headers["user-agent"] || "GeometryDash/2.2091",
+    "Accept": req.headers.accept || "*/*"
+  };
 
-    if (req.headers["content-type"]) {
-      headers["Content-Type"] = req.headers["content-type"];
-    }
+  if (req.headers["content-type"]) {
+    headers["Content-Type"] = req.headers["content-type"];
+  }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      TIMEOUT_MS
-    );
+  const controller = new AbortController();
 
-    let upstream;
+  const timeout = setTimeout(
+    () => controller.abort(),
+    TIMEOUT_MS
+  );
 
-    try {
-      upstream = await fetch(target, {
-        method: req.method,
-        headers,
-        body: req.method === "POST" ? body : undefined,
-        redirect: "manual",
-        signal: controller.signal
+  try {
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers,
+      body: req.method === "POST" ? body : undefined,
+      redirect: "manual",
+      signal: controller.signal
+    });
+
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return sendJSON(res, 502, {
+        error: "Upstream redirect not followed",
+        upstreamStatus: upstream.status
       });
-    } finally {
-      clearTimeout(timeout);
     }
 
-    const responseBody = Buffer.from(
+    const responseBuffer = Buffer.from(
       await upstream.arrayBuffer()
     );
+
+    if (responseBuffer.length > MAX_RESPONSE_SIZE) {
+      return sendJSON(res, 502, {
+        error: "Upstream response too large"
+      });
+    }
 
     res.writeHead(upstream.status, {
       "Content-Type":
         upstream.headers.get("content-type") ||
         "application/octet-stream",
-      "Content-Length": responseBody.length
+      "Content-Length": responseBuffer.length
     });
 
-    res.end(responseBody);
+    res.end(responseBuffer);
 
   } catch (error) {
-    if (res.headersSent) {
-      return res.end();
-    }
-
-    const timedOut = error.name === "AbortError";
-
-    res.writeHead(502, {
-      "Content-Type": "application/json"
-    });
-
-    res.end(JSON.stringify({
-      error: timedOut ? "Upstream timeout" : "Upstream request failed",
+    sendJSON(res, 502, {
+      error:
+        error.name === "AbortError"
+          ? "Upstream timeout"
+          : "Upstream request failed",
       message: error.message
-    }));
+    });
+  } finally {
+    clearTimeout(timeout);
   }
 });
 
