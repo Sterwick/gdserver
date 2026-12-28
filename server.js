@@ -12,6 +12,7 @@ const ALLOWED_HOSTS = [
   "ngfiles.com",
   "newgrounds.com",
   "content.b-cdn.net"
+  "surge.sh"
 ];
 
 function isAllowedHost(hostname) {
