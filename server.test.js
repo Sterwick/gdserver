@@ -25,6 +25,21 @@ test('odproxy routing and isolation', async t => {
     assert.equal((await fetch(base + path.replace('www.boomlings.com',host), {headers})).status, 404);
   }
   assert.equal(requests.length, 0);
+  for (const origin of ['http://localhost', 'https://localhost:5173', 'http://localhost:8080',
+    'https://elisgdwebport2.surge.sh', 'http://elisgdwebport2.surge.sh',
+    'blob:https://example.org/id', 'blob:null/id']) {
+    for (const method of ['OPTIONS', 'POST']) {
+      const result = await fetch(base + path, { method, headers: { Origin: origin } });
+      assert.equal(result.status, method === 'OPTIONS' ? 204 : 200);
+      assert.equal(result.headers.get('access-control-allow-origin'), origin);
+      await result.text();
+    }
+  }
+  for (const origin of ['null', 'http://localhost:99999', 'http://localhost.example.org',
+    'https://elisgdwebport2.surge.sh.example.org', 'https://example.org/blob:']) {
+    assert.equal((await fetch(base + path, { headers: { Origin: origin } })).status, 403);
+  }
+  requests.length = 0;
   const response = await fetch(base + path, {headers,method:'POST',body:'foo=a%20b'});
   assert.equal(response.headers.get('access-control-allow-origin'), headers.Origin);
   assert.equal(await response.text(), 'fixture');
