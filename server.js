@@ -3,8 +3,17 @@ const http = require('node:http');
 const https = require('node:https');
 
 const pool = new https.Agent({ keepAlive: true, maxSockets: 24, maxFreeSockets: 6 });
-const origins = new Set((process.env.ALLOWED_ORIGINS || 'https://gd.sterwickg.dev')
+const defaults = 'https://gd.sterwickg.dev,https://elisgdwebport2.surge.sh,http://elisgdwebport2.surge.sh,localhost,blob:';
+const origins = new Set((process.env.ALLOWED_ORIGINS || defaults)
   .split(',').map(s => s.trim()).filter(Boolean));
+function allowsOrigin(origin) {
+  if (!origin) return false;
+  if (origins.has('blob:') && /^blob:/i.test(origin)) return true;
+  if (origins.has('localhost') && /^https?:\/\/localhost(?::\d{1,5})?$/i.test(origin)) {
+    return URL.canParse(origin);
+  }
+  return origin !== 'localhost' && origins.has(origin);
+}
 const maxBody = 4 * 1024 * 1024;
 const route = /^\/odproxy\/(www\.boomlings\.com|boomlings\.com)\/database\/((?:accounts\/)?[A-Za-z0-9_-]+\.php)(\?[^#]*)?$/;
 
@@ -35,7 +44,7 @@ function createServer(send = forward) {
     }
     if (req.url === '/health' && req.method === 'GET') return finish(200, 'ok');
     const origin = req.headers.origin;
-    if (!origins.has(origin)) return finish(403, 'Origin is not allowed.');
+    if (!allowsOrigin(origin)) return finish(403, 'Origin is not allowed.');
     res.setHeader('Access-Control-Allow-Origin', origin);
     const match = route.exec(req.url);
     if (!match) return finish(404, 'Unknown route.');
