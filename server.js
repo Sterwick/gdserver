@@ -16,6 +16,8 @@ function allowsOrigin(origin) {
 }
 const maxBody = 4 * 1024 * 1024;
 const route = /^\/odproxy\/(www\.boomlings\.com|boomlings\.com)\/database\/((?:accounts\/)?[A-Za-z0-9_-]+\.php)(\?[^#]*)?$/;
+const diagnosticPath = '/diagnostics/boomlings';
+const diagnosticBody = Buffer.from('gameVersion=22&binaryVersion=45&gdw=0&type=0&page=0&total=0&secret=Wmfd2893gb7');
 
 function forward({ hostname, path, method, body, signal }) {
   return new Promise((resolve, reject) => {
@@ -42,19 +44,27 @@ function createServer(send = forward) {
       res.writeHead(status);
       res.end(message);
     }
-    if (req.url === '/health' && req.method === 'GET') return finish(200, 'ok');
     const origin = req.headers.origin;
-    if (!allowsOrigin(origin)) return finish(403, 'Origin is not allowed.');
-    res.setHeader('Access-Control-Allow-Origin', origin);
+    const health = req.url === '/health';
+    const diagnostic = req.url === diagnosticPath;
+    if (health && req.method === 'GET' && !origin) return finish(200, 'ok');
+    if (diagnostic) {
+      // Address-bar navigation has no Origin. Only this fixed public lookup is exempt.
+      if (req.method !== 'GET') return finish(405);
+    } else {
+      if (!allowsOrigin(origin)) return finish(403, 'Origin is not allowed.');
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    if (health && req.method === 'GET') return finish(200, 'ok');
     const match = route.exec(req.url);
-    if (!match) return finish(404, 'Unknown route.');
+    if (!match && !health && !diagnostic) return finish(404, 'Unknown route.');
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', health ? 'GET, OPTIONS' : 'GET, POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
       res.setHeader('Access-Control-Max-Age', '600');
       return finish(204);
     }
-    if (!['GET', 'POST'].includes(req.method)) return finish(405);
+    if (health || !['GET', 'POST'].includes(req.method)) return finish(405);
     if (Number(req.headers['content-length']) > maxBody) return finish(413);
     if (active >= 32) return finish(503, 'Busy.');
 
@@ -71,11 +81,14 @@ function createServer(send = forward) {
         chunks.push(chunk);
       }
       if (length && req.method !== 'POST') return finish(400);
-      const timeout = match[2].startsWith('accounts/') ? 15000 : 4200;
+      const timeout = match?.[2].startsWith('accounts/') ? 15000 : 4200;
       timer = setTimeout(() => controller.abort(), timeout);
       const upstream = await send({
-        hostname: match[1], path: '/database/' + match[2] + (match[3] || ''),
-        method: req.method, body: Buffer.concat(chunks), signal: controller.signal
+        hostname: diagnostic ? 'www.boomlings.com' : match[1],
+        path: diagnostic ? '/database/getGJLevels21.php' : '/database/' + match[2] + (match[3] || ''),
+        method: diagnostic ? 'POST' : req.method,
+        body: diagnostic ? diagnosticBody : Buffer.concat(chunks),
+        signal: controller.signal
       });
       // Never follow upstream redirects or propagate cookies or executable HTML.
       if (upstream.statusCode >= 300 && upstream.statusCode < 400) {
