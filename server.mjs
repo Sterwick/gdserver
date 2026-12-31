@@ -9,7 +9,7 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const ROOTS = Object.freeze(["boomlings.com","robtopgames.org","ngfiles.com","newgrounds.com","geometrydashfiles.b-cdn.net","geometrydashcontent.b-cdn.net","geometrydashfiles.com","geode-sdk.org","songfilehub.com","gdmobilewrlist.com"]);
 const REQUEST_HOP = new Set(["connection","keep-alive","proxy-authenticate","proxy-authorization","te","trailer","transfer-encoding","upgrade","host","content-length","accept-encoding","origin","referer","cookie","cookie2","expect"]);
 const RESPONSE_HOP = new Set([...REQUEST_HOP,"content-encoding","set-cookie","set-cookie2"]);
-const DEFAULT_ORIGINS = ["https://gd.sterwickg.dev", "https://elisgdwebport2.surge.sh", "http://elisgdwebport2.surge.sh"];
+const DEFAULT_ORIGINS = ["https://gd.sterwickg.dev", "https://elisgdwebport2.surge.sh", "http://elisgdwebport2.surge.sh", "localhost", "blob:"];
 const PRIVATE_FIELD = /(?:auth|token|api[-_]?key|session|csrf|xsrf|credential|password|^gjp2?$)/i;
 const configuredOrigins = value => new Set([...DEFAULT_ORIGINS,...value.split(",").map(origin=>origin.trim()).filter(Boolean)]);
 
