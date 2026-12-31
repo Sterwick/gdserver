@@ -17,6 +17,13 @@ test('odproxy routing and isolation', async t => {
   const path = '/odproxy/www.boomlings.com/database/getGJLevels21.php?page=2';
   const headers = { Origin: 'https://gd.sterwickg.dev' };
   assert.equal((await fetch(base + '/health')).status, 200);
+  const surge = { Origin: 'https://elisgdwebport2.surge.sh' };
+  for (const method of ['GET', 'OPTIONS']) {
+    const health = await fetch(base + '/health', {method, headers: surge});
+    assert.equal(health.status, method === 'GET' ? 200 : 204);
+    assert.equal(health.headers.get('access-control-allow-origin'), surge.Origin);
+  }
+  assert.equal((await fetch(base + '/health', {method:'POST',headers:surge})).status, 405);
   assert.equal((await fetch(base + path)).status, 403);
   assert.equal((await fetch(base + path, {headers:{Origin:'https://example.org'}})).status, 403);
   assert.equal((await fetch(base + path, {headers,method:'OPTIONS'})).status, 204);
@@ -47,4 +54,12 @@ test('odproxy routing and isolation', async t => {
   assert.equal(requests[0].body.toString(), 'foo=a%20b');
   assert.equal((await fetch(base + path.replace('getGJLevels21','redirect'), {headers})).status, 502);
   assert.equal((await fetch(base + path.replace('getGJLevels21','accounts/loginGJAccount'), {headers,method:'POST',body:'test=1'})).status, 200);
+  const diagnostic = await fetch(base + '/diagnostics/boomlings');
+  assert.equal(diagnostic.status, 200);
+  assert.match(diagnostic.headers.get('content-type'), /^text\/plain/);
+  assert.equal(await diagnostic.text(), 'fixture');
+  assert.equal(requests.at(-1).path, '/database/getGJLevels21.php');
+  assert.equal(requests.at(-1).method, 'POST');
+  assert.match(requests.at(-1).body.toString(), /(?:^|&)page=0(?:&|$)/);
+  assert.equal((await fetch(base + '/diagnostics/boomlings', {method:'POST'})).status, 405);
 });
