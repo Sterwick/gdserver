@@ -47,7 +47,7 @@ const PRIVATE_FIELD =
 
 // Account endpoints must ALWAYS bypass OpenDash.
 const ACCOUNT_ENDPOINTS =
-  /^\/database\/accounts\/(?:loginGJAccount|openedRegister|registerGJAccount|backupGJAccountNew|syncGJAccountNew|updateGJAccSettings20|getAccountURL)\.php$/i;
+  /^\/database\/accounts\/(?:loginGJAccount|openedRegister|getGJAccountComments20|registerGJAccount|backupGJAccountNew|syncGJAccountNew|updateGJAccSettings20|getAccountURL)\.php$/i;
 
 // Public endpoints eligible for OpenDash.
 const PUBLIC_BOOMLINGS_FORM =
