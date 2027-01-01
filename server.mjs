@@ -37,6 +37,7 @@ const RESPONSE_HOP = new Set([
 
 const DEFAULT_ORIGINS = [
   "https://gd.sterwickg.dev",
+  "https://gd-webport.pages.dev",
   "https://elisgdwebport2.surge.sh",
   "http://elisgdwebport2.surge.sh",
   "https://gd-webport.pages.dev"
