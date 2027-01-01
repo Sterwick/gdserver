@@ -11,7 +11,7 @@ const REQUEST_HOP = new Set(["connection","keep-alive","proxy-authenticate","pro
 const RESPONSE_HOP = new Set([...REQUEST_HOP,"content-encoding","set-cookie","set-cookie2"]);
 const DEFAULT_ORIGINS = ["https://gd.sterwickg.dev", "https://elisgdwebport2.surge.sh", "http://elisgdwebport2.surge.sh", "https://gd-webport.pages.dev"];
 const PRIVATE_FIELD = /(?:auth|token|api[-_]?key|session|csrf|xsrf|credential|password|^gjp2?$)/i;
-const PUBLIC_BOOMLINGS_FORM = /^\/database\/(?:getCustomContentURL|loginGJAccount|getGJRewards|openedRegister|rateGJDemon21|getGJ(?:Levels21|Comments21|SongInfo|UserInfo20|Users20|MapPacks21|Gauntlets21|LevelScores211|Scores20|ContentStatus|DeathData|DailyLevel|LevelLists|Challenges|SongUsage)|downloadGJLevel22)\.php$/i;
+const PUBLIC_BOOMLINGS_FORM = /^\/database\/(?:getCustomContentURL|\/accounts\/loginGJAccount|getGJRewards|\/accounts\/openedRegister|rateGJDemon21|getGJ(?:Levels21|Comments21|SongInfo|UserInfo20|Users20|MapPacks21|Gauntlets21|LevelScores211|Scores20|ContentStatus|DeathData|DailyLevel|LevelLists|Challenges|SongUsage)|downloadGJLevel22)\.php$/i;
 const CHALLENGES_FORM = /^\/database\/getGJChallenges\.php$/i;
 const configuredOrigins = value => new Set([...DEFAULT_ORIGINS,...value.split(",").map(origin=>origin.trim()).filter(Boolean)]);
 
